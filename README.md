@@ -151,10 +151,11 @@ vão para `parametros`. A conversão é literal: nada é ajustado ou descartado,
 (horário de fim antes do início, episódio duplicado, chave que não é IP) são impressos sem
 correção.
 
-Os rascunhos transcritos das páginas oficiais ficam em `configs/rotulos/`
-(`cicids2017_agenda.csv`, `cicddos2019_dia1_agenda.csv`; D59, D67) e só viram rótulos depois de a
-equipe conferir. Episódios de classes listadas em `avaliacao.classes_fora_da_conta` (por
-exemplo, `portscan_firewall_ligado`, na D64) não são positivos nem benignos.
+As agendas transcritas das páginas oficiais ficam em `configs/rotulos/`
+(`cicids2017_agenda.csv`, `cicddos2019_dia1_agenda.csv`; D59) e foram conferidas pela equipe
+(D67). Episódios de classes listadas em `avaliacao.classes_fora_da_conta` não são positivos nem
+benignos: no CIC-IDS2017, o PortScan com firewall ligado (D64) e as varreduras que não deixaram
+pacotes TCP na captura (D68).
 
 Exemplo de saída:
 

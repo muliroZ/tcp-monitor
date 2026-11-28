@@ -3,6 +3,14 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Alterado
+- D68 decidida pela equipe: `portscan_sP`, `sU`, `sO`, `sL`, `sI` e `b` também ficam fora da
+  conta no CIC-IDS2017 (sem pacotes TCP na captura); experimento refeito.
+- D67 (agendas conferidas, sem correção), D77 (só TCP no `conn.log` do Zeek) e D79 (estados do
+  Zeek, latência sem corte, SID 2210044 como alerta) decididas pela equipe, sem mudança de código.
+
 ## [0.7.0] — 2026-11-28
 
 Fase 10: baselines Zeek e Suricata (D41).

@@ -281,9 +281,11 @@ nenhum NULL. As varreduras que aparecem são de SYN: `sS` (cerca de 59 mil SYN),
 como o firewall ligado. As classes estruturais (`xmas`, `null`, `ack_sem_syn`) são avaliadas
 só no laboratório, e o artigo diz que o CIC-IDS2017 não as contém na captura.
 
-Também sem pacotes TCP nas janelas, mas mantidos como positivos com classe própria (D62):
-`sP`, `sU`, `sO`, `sL`, `sI` e `b`. Três deles não usam TCP (`sU`, `sO`) ou não mandam
-pacotes ao alvo (`sL`). Fica para a equipe decidir se também saem da conta.
+Também sem pacotes TCP nas janelas: `sP`, `sU`, `sO`, `sL`, `sI` e `b`. Três deles não usam
+TCP (`sU`, `sO`) ou não mandam pacotes ao alvo (`sL`). Decisão da equipe (2026-11-28): pelo
+mesmo critério, `portscan_sP`, `portscan_sU`, `portscan_sO`, `portscan_sL`, `portscan_sI` e
+`portscan_b` também ficam fora da conta. Com isso, no CIC-IDS2017 só `sS`, `sT`, `sV` e `sR`
+entram como varredura.
 
 Janelas com firewall ligado (D64): o atacante envia algumas centenas de pacotes ao
 servidor (13:55–14:00 e 14:14–14:16; 344 SYN, 270 ACK, 190 RST e 53 outros no total).
@@ -329,11 +331,9 @@ com a lista do zip, sem MD5 publicado). Achados:
 
 ### Pendências que continuam com a equipe
 
-- Baixar o "First Day" do CIC-DDoS2019 (D69).
-- Conferir a transcrição das agendas em `configs/rotulos/` (D67).
-- Confirmar `agregador.servidores`: 192.168.10.50 e 192.168.10.51 no CIC-IDS2017 (em
-  `configs/experiments/cicids2017.yaml`); no CIC-DDoS2019, conferir no pcap do "First Day".
-- Decidir se `sP`, `sU`, `sO`, `sL`, `sI` e `b` também saem da conta (D68).
+Nenhuma em 2026-11-28. Resolvidas: "First Day" do CIC-DDoS2019 baixado e verificado (D69, D74),
+servidores confirmados (D74), agendas conferidas (D67), varreduras sem pacotes fora da conta
+(D68), restrição a TCP no `conn.log` do Zeek (D77) e as três perguntas da D79.
 
 ---
 
@@ -855,8 +855,8 @@ pendente com a equipe.
 - A validação analítica usa a mesma rotulagem. Execuções sem a chave gravada são tratadas
   como lista vazia: é uma lista de nomes, não um valor numérico do experimento.
 
-### D67 — Rascunhos das agendas do CIC-IDS2017 e do CIC-DDoS2019
-2026-11-27 · fase 9 · aberta · para a equipe conferir
+### D67 — Agendas do CIC-IDS2017 e do CIC-DDoS2019 **[equipe]**
+2026-11-27 · fase 9 · decidida · conferidas pela equipe em 2026-11-28, sem correção
 
 `configs/rotulos/cicids2017_agenda.csv` (49 episódios) e
 `configs/rotulos/cicddos2019_dia1_agenda.csv` (7 episódios), transcritos das páginas da D59.
@@ -1040,8 +1040,8 @@ vai para `run.json`.
 | Zeek `notice.log` | todo registro (com scripts `base` deve ser raro) | `ZEEK_NOTICE_<nota>` | `id.orig` / `id.resp` ou `src`/`dst` | `ts` | `_write_ts` |
 | Suricata `eve.json` | todo `alert`, menos a lista de artefatos | `SURICATA_<sid>` | origem e destino do fluxo (`src`/`dest` trocados quando `direction = to_client`) | `timestamp` | `timestamp` |
 
-- Só conexões TCP do `conn.log` (`baselines.zeek.protocolos_conn`; decisão de implementação,
-  aguardando conferência da equipe): o Zeek usa os mesmos `conn_state` para UDP e ICMP (S0 =
+- Só conexões TCP do `conn.log` (`baselines.zeek.protocolos_conn`; confirmada pela equipe em
+  2026-11-28): o Zeek usa os mesmos `conn_state` para UDP e ICMP (S0 =
   sem resposta), mas os sete estados foram escolhidos como estados do handshake TCP. Apareceu ao
   testar a conversão no laboratório (mDNS para 224.0.0.251 em S0). Os eventos UDP do
   `weird.log` e do Suricata continuam contando.
@@ -1105,8 +1105,8 @@ avaliações dos baselines (`baselines/` e `recorte_rajada/baselines/`) foram re
 mesmos comandos, e o `experimento.json` registra a retomada. Os demais experimentos rodaram
 do início.
 
-### D79 — Baselines nos três experimentos: resultados e observações
-2026-11-28 · fase 10 · aberta · nada foi ajustado; três perguntas para a equipe
+### D79 — Baselines nos três experimentos: resultados e observações **[equipe]**
+2026-11-28 · fase 10 · decidida · nada foi ajustado; as três perguntas respondidas abaixo
 
 Execuções: `experiments/run.py` com a conversão da D77 e a avaliação da D78 (commit 0ffb4ec;
 no CIC-DDoS2019, calibração, C1–C3 e baselines do commit 23593ac, retomada descrita na D78). A
@@ -1167,3 +1167,9 @@ P_FA por janela benigna:
    Manter como alerta (D77: tudo o que não é checksum nem truncamento conta) ou tratá-lo como
    artefato da captura?
 
+**Decisão da equipe (2026-11-28):**
+1. Os sete estados da D77 ficam. O artigo reporta que, assim convertido, o Zeek não vê o SYN
+   Flood com SYN-ACK respondido (S1), a varredura (RSTO) nem o Xmas (RSTR).
+2. A latência fica como o guia define (t_alerta − t_inicio), sem corte; o artigo explica os
+   valores negativos com W = 5 s e 10 s.
+3. O SID 2210044 continua contando como alerta (a lista de artefatos da D77 não muda).
