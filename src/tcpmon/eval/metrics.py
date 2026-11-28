@@ -40,7 +40,8 @@ from tcpmon.eval.windows import (
 from tcpmon.io.labels import read_labels, validar
 from tcpmon.io.pcap_reader import sha256_arquivo
 
-PARES = (("C1", "C2"), ("C2", "C3"), ("C1", "C3"))
+# D77: C3 × baselines só aparece quando a avaliação inclui os baselines (família de Holm à parte).
+PARES = (("C1", "C2"), ("C2", "C3"), ("C1", "C3"), ("C3", "Zeek"), ("C3", "Suricata"))
 
 
 def _div(a: float, b: float) -> float:

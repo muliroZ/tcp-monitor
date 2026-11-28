@@ -178,20 +178,17 @@ def _decodificar(buf: bytes, enlace: int, cont: ReadCounters):
     return None
 
 
-def read_packets(
+def quadros(
     path: str | Path,
     counters: ReadCounters | None = None,
     inicio: float | None = None,
     fim: float | None = None,
-    avisar: bool = True,
-) -> Iterator[Packet]:
-    """Itera os pacotes TCP do arquivo, na ordem em que aparecem.
+) -> Iterator[tuple[float, bytes, int]]:
+    """Itera os quadros crus ``(ts, buf, enlace)`` do arquivo, na ordem em que aparecem.
 
-    ``counters`` é preenchido durante a iteração. Ao final, se houver inversões de
-    ordem de timestamp, um aviso é emitido (os pacotes não são reordenados).
-
-    Recorte no tempo (D73): quadros com ``ts < inicio`` são pulados (contados à parte) e a
-    leitura para no primeiro quadro com ``ts >= fim``.
+    É a mesma leitura de :func:`read_packets`, antes da decodificação: os contadores de
+    quadros lidos, inversões de ordem e recorte no tempo (D73) são os mesmos. Usada também
+    para entregar aos baselines (D41) exatamente os quadros que o tcpmon leu.
     """
     cont = counters if counters is not None else ReadCounters()
     path = Path(path)
@@ -239,13 +236,32 @@ def read_packets(
                 cont.primeiro_ts = ts
             if cont.max_ts is None or ts > cont.max_ts:
                 cont.max_ts = ts
+            yield ts, buf, enlace
 
-            dec = _decodificar(buf, enlace, cont)
-            if dec is None:
-                continue
-            src, dst, tcp = dec
-            cont.tcp_aceitos += 1
-            yield Packet(ts, src, int(tcp.sport), dst, int(tcp.dport), int(tcp.flags), len(tcp.data))
+
+def read_packets(
+    path: str | Path,
+    counters: ReadCounters | None = None,
+    inicio: float | None = None,
+    fim: float | None = None,
+    avisar: bool = True,
+) -> Iterator[Packet]:
+    """Itera os pacotes TCP do arquivo, na ordem em que aparecem.
+
+    ``counters`` é preenchido durante a iteração. Ao final, se houver inversões de
+    ordem de timestamp, um aviso é emitido (os pacotes não são reordenados).
+
+    Recorte no tempo (D73): quadros com ``ts < inicio`` são pulados (contados à parte) e a
+    leitura para no primeiro quadro com ``ts >= fim``.
+    """
+    cont = counters if counters is not None else ReadCounters()
+    for ts, buf, enlace in quadros(path, cont, inicio, fim):
+        dec = _decodificar(buf, enlace, cont)
+        if dec is None:
+            continue
+        src, dst, tcp = dec
+        cont.tcp_aceitos += 1
+        yield Packet(ts, src, int(tcp.sport), dst, int(tcp.dport), int(tcp.flags), len(tcp.data))
 
     if avisar and cont.inversoes_ordem:
         log.warning(
@@ -299,6 +315,20 @@ def read_captura(
             caminho,
             cont.inversoes_ordem,
         )
+
+
+def quadros_captura(
+    caminho: str | Path,
+    counters: ReadCounters | None = None,
+    inicio: float | None = None,
+    fim: float | None = None,
+) -> Iterator[tuple[float, bytes, int]]:
+    """Quadros crus de uma captura (arquivo ou pasta), com a mesma ordem e recorte de :func:`read_captura`."""
+    cont = counters if counters is not None else ReadCounters()
+    for arq in arquivos_da_captura(caminho):
+        yield from quadros(arq, cont, inicio, fim)
+        if cont.parou_no_fim:
+            break
 
 
 def sha256_captura(caminho: str | Path) -> dict:

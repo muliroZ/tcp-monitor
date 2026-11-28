@@ -1005,3 +1005,79 @@ pendentes) é 62% de â + b (cerca de 586 mil). No episódio oficial, λ̂_A mé
 teórica 1 contra 0,068 medida: o modelo supõe taxa constante, e o ataque na captura é uma rajada
 curta. As duas divergências são reportadas como estão.
 
+
+### D77 — Conversão dos baselines Zeek e Suricata (D41) **[equipe]**
+2026-11-28 · fase 10 · decidida (conversão registrada antes da execução, como pede a D41)
+
+Decisões da equipe (2026-11-28): os 7 estados de conexão do Zeek abaixo; lista fixa de
+eventos de artefato de captura excluídos; Suricata com todo o ET Open e as regras de eventos
+da imagem; baselines no laboratório e nos dois CIC.
+
+**Ferramentas, fixadas em `configs/default.yaml` (`baselines`) e gravadas em `run.json`:**
+- Zeek 8.0.11, imagem `zeek/zeek:8.0.11@sha256:3882d4b4…`. Só os scripts `base` (sem o
+  `local.zeek`, que faz consultas DNS externas pelo `detect-MHR`) mais um script do projeto
+  que grava em cada registro o instante de escrita no tempo do pcap (`_write_ts`). O Zeek 8
+  não tem mais o `misc/scan.zeek`. Checksum ignorado (`-C`).
+- Suricata 8.0.8, imagem `jasonish/suricata:8.0.8@sha256:d5a3a178…`. Configuração padrão da
+  imagem, com duas mudanças só de saída: `fast.log` desligado e `eve.json` só com `alert`.
+  Checksum ignorado (`-k none`). Regras: todos os arquivos `.rules` do ET Open para
+  Suricata 8.0.8 mais as regras de eventos que vêm na imagem (`/usr/share/suricata/rules`).
+- ET Open não se baixa por data. O snapshot usado (Last-Modified 27/11/2026 21:25:47 GMT,
+  sha256 `20881294c5b80f7fc8b9378d6075b66d6980cb869fe75b65e1d43279aab08ca1`) fica em
+  `data/regras/` e o hash é conferido antes de cada execução.
+
+**Entrada:** os mesmos quadros que o tcpmon lê, na mesma ordem e com o mesmo recorte
+(`entrada.inicio`/`fim`, D73). Captura de um arquivo sem recorte vai direto; captura em vários
+arquivos ou com recorte é antes gravada num pcap único (mesmo leitor do tcpmon), cujo sha256
+vai para `run.json`.
+
+**Conversão para `alerts.csv`:**
+
+| Fonte | Vira alerta | motivo | cliente / servidor | t_evidencia | t_alerta |
+| --- | --- | --- | --- | --- | --- |
+| Zeek `conn.log` | `proto = tcp` e `conn_state` ∈ {S0, REJ, RSTOS0, RSTRH, SH, SHR, OTH} | `ZEEK_CONN_<estado>` | `id.orig` / `id.resp` | `ts` (1º pacote) | `_write_ts` |
+| Zeek `weird.log` | todo registro, menos a lista de artefatos | `ZEEK_WEIRD_<nome>` | `id.orig` / `id.resp` (vazios se não há conexão) | `ts` | `_write_ts` |
+| Zeek `notice.log` | todo registro (com scripts `base` deve ser raro) | `ZEEK_NOTICE_<nota>` | `id.orig` / `id.resp` ou `src`/`dst` | `ts` | `_write_ts` |
+| Suricata `eve.json` | todo `alert`, menos a lista de artefatos | `SURICATA_<sid>` | origem e destino do fluxo (`src`/`dest` trocados quando `direction = to_client`) | `timestamp` | `timestamp` |
+
+- Só conexões TCP do `conn.log` (`baselines.zeek.protocolos_conn`; decisão de implementação,
+  aguardando conferência da equipe): o Zeek usa os mesmos `conn_state` para UDP e ICMP (S0 =
+  sem resposta), mas os sete estados foram escolhidos como estados do handshake TCP. Apareceu ao
+  testar a conversão no laboratório (mDNS para 224.0.0.251 em S0). Os eventos UDP do
+  `weird.log` e do Suricata continuam contando.
+- `camada` = 0 nos alertas dos baselines; `detalhe` guarda assinatura, categoria, `uid` ou
+  `flow_id`, `history` etc. A janela é a de `t_evidencia`, na mesma grade (t0, W, número de
+  janelas) da execução de referência do tcpmon sobre o mesmo pcap.
+- A avaliação casa alertas por chave, não por motivo, então não há tabela assinatura → classe:
+  a P_D por classe sai da mesma regra das camadas.
+- Conexões que o Zeek ainda tem abertas no fim da captura são gravadas por ele no encerramento
+  (com o estado que tinham). Ficam como o Zeek grava, ao contrário do tcpmon, que marca
+  `truncado` sem alerta: o baseline é a ferramenta como ela é.
+
+**Lista fixa de artefatos de captura (checksum e truncamento nas camadas de enlace, rede e
+transporte):**
+- Suricata, SIDs: 2200003, 2200013, 2200014, 2200026, 2200031, 2200122 (pacote truncado) e
+  2200073–2200079 (checksum inválido).
+- Zeek, `weird.log`: `bad_IP_checksum`, `bad_TCP_checksum`, `bad_UDP_checksum`,
+  `bad_ICMP_checksum`, `bad_MH_checksum`, `truncated_IP`, `truncated_IP_len`,
+  `internally_truncated_header`, `truncated_tcp_payload`, `truncated_ethernet_frame`,
+  `truncated_link_header`, `truncated_Linux_SLL_header`, `truncated_Linux_SLL2_header`,
+  `truncated_vlan_frame`, `truncated_VLAN_header`, `truncated_inner_IP`,
+  `truncated_IPv6_option`.
+- Eventos de truncamento de aplicação (por exemplo `DNS_truncated_*` e "SMTP filename
+  truncated") continuam contando. No laboratório (snaplen 128) parte deles pode vir do snaplen;
+  isso é reportado como está.
+
+**Custo:** tempo de parede do container (inclui a partida, cerca de 0,5 s) e pico de memória
+anônima do cgroup do container, amostrado a cada `amostragem_memoria_s` (o `memory.peak` do
+cgroup também é gravado, mas inclui cache de arquivo).
+
+**Avaliação:** à parte das C1–C3, em `eval-…/baselines/`, com C3, Zeek e Suricata sobre as
+mesmas janelas. McNemar C3 × Zeek e C3 × Suricata, com Holm só nessa família; a tabela 2×2 de
+cada par (só C3, só baseline, ambos, nenhum) é a medida de complementaridade.
+
+**Transparência:** para ver o formato das saídas, Zeek e Suricata foram rodados uma vez sobre o
+pcap de teste do laboratório (`teste_s42.pcap`) antes desta decisão. Dali saíram as contagens de
+artefatos citadas na pergunta à equipe (527 mil "TCPv4 invalid checksum", 46 mil "IPv4 truncated
+packet" e 38 mil `truncated_tcp_payload`). O critério da lista acima é estrutural (checksum e
+truncamento até a camada de transporte), não ajustado a esses números.

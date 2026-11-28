@@ -15,3 +15,4 @@ experimento:                  # lido por experiments/run.py
   calibracao_semente: 43      # sementes diferentes para calibração e teste (guia)
   teste_cenario: teste
   configuracoes: [[1], [1, 2], [1, 2, 3]]
+  baselines: [zeek, suricata]  # D41/D77: avaliados à parte com a C3 (tcpmon baseline)

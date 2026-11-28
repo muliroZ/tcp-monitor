@@ -24,3 +24,4 @@ experimento:
   recorte:                                             # D76: análise à parte da rajada do SYN Flood
     classe: synflood
     bin_s: 60.0
+  baselines: [zeek, suricata]  # D41/D77: avaliados à parte com a C3 (tcpmon baseline)
