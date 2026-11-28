@@ -3,6 +3,19 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.2] — 2026-11-28
+
+### Adicionado
+- `docs/resultados_alcancados.md`: síntese do projeto (concepção, implementação, aparato,
+  resultados com tempos e custos, confronto com as hipóteses, achados, erros, limitações, índice
+  das decisões e fontes conferidas) para a seção de resultados do artigo.
+- `docs/apendice_tabelas.md`: tabelas completas das avaliações finais.
+
+### Corrigido
+- D80: a nota de custo comparava o `memory.peak` do cgroup (inclui cache de arquivo) em vez da
+  memória anônima definida na D77. A memória anônima é estável entre repetições; a pendência
+  aberta na v0.7.1 sobre o custo de memória foi retirada.
+
 ## [0.7.1] — 2026-11-28
 
 ### Corrigido

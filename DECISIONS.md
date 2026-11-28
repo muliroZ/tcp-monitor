@@ -331,10 +331,7 @@ com a lista do zip, sem MD5 publicado). Achados:
 
 ### Pendências que continuam com a equipe
 
-- D80: o pico de memória dos baselines varia muito entre execuções iguais; como reportar o
-  custo de memória no artigo (só o tempo, a faixa, ou mudar a medição)?
-
-Resolvidas em 2026-11-28: "First Day" do CIC-DDoS2019 baixado e verificado (D69, D74),
+Nenhuma em 2026-11-28. Resolvidas: "First Day" do CIC-DDoS2019 baixado e verificado (D69, D74),
 servidores confirmados (D74), agendas conferidas (D67), varreduras sem pacotes fora da conta
 (D68), restrição a TCP no `conn.log` do Zeek (D77) e as três perguntas da D79.
 
@@ -1220,9 +1217,14 @@ Na tabela principal (primeira execução), em relação à v0.7.0, só o Suricat
 CIC-DDoS2019, SYN Flood com 157 janelas detectadas em vez de 153 (recorte: 0,283 em vez de
 0,275); no CIC-IDS2017, P_FA de 0,3195 para 0,3204 e Botnet Ares de 870 para 881 janelas.
 
-**Custo:** o pico de memória anônima do container varia muito entre repetições iguais (Suricata
-no CIC-IDS2017: de 1,8 a 5,1 GB; no CIC-DDoS2019: de 3,7 a 6,9 GB), e o do Zeek também saiu
-diferente do da v0.7.0 (CIC-IDS2017: 3,1 GB contra 168 MB). Os números de memória da D79 não
-são comparáveis entre execuções e devem ser lidos com cuidado; o tempo é estável (Suricata com
-uma thread: 186–201 s no CIC-DDoS2019, 65–71 s no CIC-IDS2017, 18–19 s no laboratório). Fica
-registrado para a equipe; nada foi mudado na medição.
+**Custo** (correção em 2026-11-28: a primeira versão deste parágrafo, publicada na v0.7.1,
+comparou o campo errado). A medida de memória dos baselines definida na D77 é o pico da memória
+anônima do container (`pico_memoria_processo_mb` em `run.json`), e ela é estável entre
+repetições: Zeek igual à da v0.7.0 (168 MB no CIC-IDS2017, 4,65 GB no CIC-DDoS2019, 324 MB no
+laboratório); Suricata de 844 a 852 MB no CIC-IDS2017, de 699 a 737 MB no CIC-DDoS2019 e de 499 a
+531 MB no laboratório. O que varia muito (de 1,8 a 6,9 GB no Suricata) é o `memory.peak` do
+cgroup (`pico_memoria_cgroup_mb`), que inclui cache de arquivo e não é a medida reportada. Com
+uma thread (D80), o Suricata ficou mais lento e usa menos memória que na v0.7.0: 186–201 s e
+cerca de 0,7 GB no CIC-DDoS2019 (antes 98 s e 1,0 GB), 65–71 s e cerca de 0,85 GB no
+CIC-IDS2017 (antes 40–45 s e 1,5–1,7 GB), 18–19 s e cerca de 0,5 GB no laboratório (antes 21–25 s).
+Os números de custo da D79 são os da v0.7.0 (Suricata com várias threads).
