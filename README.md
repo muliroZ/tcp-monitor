@@ -30,7 +30,7 @@ as curvas teóricas do modelo M/G/∞.
 | 7 | Avaliação | ✅ |
 | 8 | Validação analítica | ✅ |
 | 9 | CIC-IDS2017 e CIC-DDoS2019 (D37) | pipeline completo roda sobre um dia de cada (D75) |
-| 10 | Baselines Zeek e Suricata (D41) | depois da fase 9 |
+| 10 | Baselines Zeek e Suricata (D41, D77) | ✅ rodados nos três experimentos (D79) |
 
 Limitações reportadas no artigo (decididas pela equipe):
 
@@ -98,6 +98,39 @@ configuração efetiva): `alerts.csv`, `flows.csv`, `counters.json` e `run.json`
 completa, commit Git, τ_hs e sua origem, SHA-256 do pcap, versões das bibliotecas, semente,
 pacotes por segundo, pico de fluxos e de memória). τ_hs vem do metadado do laboratório
 (`<pcap>.meta.json`) quando existe; senão, de `tau_hs_s`, com a origem de `tau_hs_origem` (D39).
+
+### Baselines Zeek e Suricata
+
+```bash
+tcpmon baseline --config configs/experiments/lab.yaml --ferramenta zeek --referencia results/lab/<C3>
+tcpmon baseline --config configs/experiments/lab.yaml --ferramenta suricata --referencia results/lab/<C3>
+tcpmon eval --run results/lab/<C3> --run results/lab/<zeek> --run results/lab/<suricata> --rotulos data/lab/teste_s42_labels.csv
+```
+
+Requer Docker. As imagens (`zeek/zeek:8.0.11` e `jasonish/suricata:8.0.8`, fixadas por digest),
+as regras e a conversão ficam no bloco `baselines` de `configs/default.yaml` (D77). O baseline lê
+os mesmos quadros da execução de referência do tcpmon: captura em vários arquivos ou com recorte
+no tempo é gravada antes num pcap único em `data/baselines/`. Os containers rodam sem rede.
+
+- **Zeek:** scripts `base` mais um script que grava o instante de escrita de cada registro no
+  tempo do pcap. Viram alerta as conexões TCP com `conn_state` em S0, REJ, RSTOS0, RSTRH, SH,
+  SHR ou OTH, todo o `weird.log` (menos os artefatos de captura) e todo o `notice.log`.
+- **Suricata:** configuração padrão da imagem (só a saída muda: `eve.json` só com alertas),
+  todo o ET Open e as regras de eventos da imagem. O snapshot do ET Open fica em
+  `data/regras/` e o sha256 é conferido antes de cada execução, porque o ET Open não se baixa
+  por data.
+- **Artefatos de captura:** os eventos de checksum inválido e de pacote truncado (até a camada
+  de transporte) ficam fora, por uma lista fixa definida antes da execução (D77).
+
+Os alertas têm `camada = 0`, `motivo` `ZEEK_…` ou `SURICATA_<sid>`, e a janela de `t_evidencia`
+na grade da execução de referência. `run.json` grava a versão, o digest da imagem, o hash das
+regras, o tempo de parede e o pico de memória anônima do container. A avaliação com a C3 dá o
+McNemar C3 × Zeek e C3 × Suricata. A tabela 2×2 de cada par (só C3, só baseline, ambos,
+nenhum) é a medida de complementaridade. `experiments/run.py` faz isso quando
+`experimento.baselines` está presente, em `eval-<data>/baselines/`.
+
+Primeiros resultados e perguntas abertas na D79. A avaliação lê os alertas em fluxo (D78): os
+baselines do CIC-DDoS2019 somam 8 milhões de alertas.
 
 ### Rótulos dos datasets reais
 

@@ -6,6 +6,7 @@ import csv
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from collections.abc import Iterator
 from typing import Any
 
 COLUNAS = (
@@ -91,3 +92,18 @@ def read_alerts(path: str | Path) -> list[Alerta]:
                 )
             )
         return out
+
+
+def iter_campos_avaliacao(path: str | Path) -> Iterator[tuple[int, str, str, str, float]]:
+    """``(janela, motivo, cliente, servidor, t_alerta)`` de cada alerta, lidos em fluxo.
+
+    É o que a avaliação usa (D78); não decodifica ``detalhe`` nem guarda a lista de alertas.
+    """
+    with Path(path).open(newline="", encoding="utf-8") as fh:
+        r = csv.reader(fh)
+        cab = next(r, None)
+        if cab is None:
+            return
+        ij, im, ic, isv, it = (cab.index(c) for c in ("janela", "motivo", "cliente", "servidor", "t_alerta"))
+        for linha in r:
+            yield int(linha[ij]), linha[im], linha[ic], linha[isv], float(linha[it])

@@ -1005,3 +1005,165 @@ pendentes) é 62% de â + b (cerca de 586 mil). No episódio oficial, λ̂_A mé
 teórica 1 contra 0,068 medida: o modelo supõe taxa constante, e o ataque na captura é uma rajada
 curta. As duas divergências são reportadas como estão.
 
+
+### D77 — Conversão dos baselines Zeek e Suricata (D41) **[equipe]**
+2026-11-28 · fase 10 · decidida (conversão registrada antes da execução, como pede a D41)
+
+Decisões da equipe (2026-11-28): os 7 estados de conexão do Zeek abaixo; lista fixa de
+eventos de artefato de captura excluídos; Suricata com todo o ET Open e as regras de eventos
+da imagem; baselines no laboratório e nos dois CIC.
+
+**Ferramentas, fixadas em `configs/default.yaml` (`baselines`) e gravadas em `run.json`:**
+- Zeek 8.0.11, imagem `zeek/zeek:8.0.11@sha256:3882d4b4…`. Só os scripts `base` (sem o
+  `local.zeek`, que faz consultas DNS externas pelo `detect-MHR`) mais um script do projeto
+  que grava em cada registro o instante de escrita no tempo do pcap (`_write_ts`). O Zeek 8
+  não tem mais o `misc/scan.zeek`. Checksum ignorado (`-C`).
+- Suricata 8.0.8, imagem `jasonish/suricata:8.0.8@sha256:d5a3a178…`. Configuração padrão da
+  imagem, com duas mudanças só de saída: `fast.log` desligado e `eve.json` só com `alert`.
+  Checksum ignorado (`-k none`). Regras: todos os arquivos `.rules` do ET Open para
+  Suricata 8.0.8 mais as regras de eventos que vêm na imagem (`/usr/share/suricata/rules`).
+- ET Open não se baixa por data. O snapshot usado (Last-Modified 27/11/2026 21:25:47 GMT,
+  sha256 `20881294c5b80f7fc8b9378d6075b66d6980cb869fe75b65e1d43279aab08ca1`) fica em
+  `data/regras/` e o hash é conferido antes de cada execução.
+
+**Entrada:** os mesmos quadros que o tcpmon lê, na mesma ordem e com o mesmo recorte
+(`entrada.inicio`/`fim`, D73). Captura de um arquivo sem recorte vai direto; captura em vários
+arquivos ou com recorte é antes gravada num pcap único (mesmo leitor do tcpmon), cujo sha256
+vai para `run.json`.
+
+**Conversão para `alerts.csv`:**
+
+| Fonte | Vira alerta | motivo | cliente / servidor | t_evidencia | t_alerta |
+| --- | --- | --- | --- | --- | --- |
+| Zeek `conn.log` | `proto = tcp` e `conn_state` ∈ {S0, REJ, RSTOS0, RSTRH, SH, SHR, OTH} | `ZEEK_CONN_<estado>` | `id.orig` / `id.resp` | `ts` (1º pacote) | `_write_ts` |
+| Zeek `weird.log` | todo registro, menos a lista de artefatos | `ZEEK_WEIRD_<nome>` | `id.orig` / `id.resp` (vazios se não há conexão) | `ts` | `_write_ts` |
+| Zeek `notice.log` | todo registro (com scripts `base` deve ser raro) | `ZEEK_NOTICE_<nota>` | `id.orig` / `id.resp` ou `src`/`dst` | `ts` | `_write_ts` |
+| Suricata `eve.json` | todo `alert`, menos a lista de artefatos | `SURICATA_<sid>` | origem e destino do fluxo (`src`/`dest` trocados quando `direction = to_client`) | `timestamp` | `timestamp` |
+
+- Só conexões TCP do `conn.log` (`baselines.zeek.protocolos_conn`; decisão de implementação,
+  aguardando conferência da equipe): o Zeek usa os mesmos `conn_state` para UDP e ICMP (S0 =
+  sem resposta), mas os sete estados foram escolhidos como estados do handshake TCP. Apareceu ao
+  testar a conversão no laboratório (mDNS para 224.0.0.251 em S0). Os eventos UDP do
+  `weird.log` e do Suricata continuam contando.
+- `camada` = 0 nos alertas dos baselines; `detalhe` guarda assinatura, categoria, `uid` ou
+  `flow_id`, `history` etc. A janela é a de `t_evidencia`, na mesma grade (t0, W, número de
+  janelas) da execução de referência do tcpmon sobre o mesmo pcap.
+- A avaliação casa alertas por chave, não por motivo, então não há tabela assinatura → classe:
+  a P_D por classe sai da mesma regra das camadas.
+- Conexões que o Zeek ainda tem abertas no fim da captura são gravadas por ele no encerramento
+  (com o estado que tinham). Ficam como o Zeek grava, ao contrário do tcpmon, que marca
+  `truncado` sem alerta: o baseline é a ferramenta como ela é.
+
+**Lista fixa de artefatos de captura (checksum e truncamento nas camadas de enlace, rede e
+transporte):**
+- Suricata, SIDs: 2200003, 2200013, 2200014, 2200026, 2200031, 2200122 (pacote truncado) e
+  2200073–2200079 (checksum inválido).
+- Zeek, `weird.log`: `bad_IP_checksum`, `bad_TCP_checksum`, `bad_UDP_checksum`,
+  `bad_ICMP_checksum`, `bad_MH_checksum`, `truncated_IP`, `truncated_IP_len`,
+  `internally_truncated_header`, `truncated_tcp_payload`, `truncated_ethernet_frame`,
+  `truncated_link_header`, `truncated_Linux_SLL_header`, `truncated_Linux_SLL2_header`,
+  `truncated_vlan_frame`, `truncated_VLAN_header`, `truncated_inner_IP`,
+  `truncated_IPv6_option`.
+- Eventos de truncamento de aplicação (por exemplo `DNS_truncated_*` e "SMTP filename
+  truncated") continuam contando. No laboratório (snaplen 128) parte deles pode vir do snaplen;
+  isso é reportado como está.
+
+**Custo:** tempo de parede do container (inclui a partida, cerca de 0,5 s) e pico de memória
+anônima do cgroup do container, amostrado a cada `amostragem_memoria_s` (o `memory.peak` do
+cgroup também é gravado, mas inclui cache de arquivo).
+
+**Avaliação:** à parte das C1–C3, em `eval-…/baselines/`, com C3, Zeek e Suricata sobre as
+mesmas janelas. McNemar C3 × Zeek e C3 × Suricata, com Holm só nessa família; a tabela 2×2 de
+cada par (só C3, só baseline, ambos, nenhum) é a medida de complementaridade.
+
+**Transparência:** para ver o formato das saídas, Zeek e Suricata foram rodados uma vez sobre o
+pcap de teste do laboratório (`teste_s42.pcap`) antes desta decisão. Dali saíram as contagens de
+artefatos citadas na pergunta à equipe (527 mil "TCPv4 invalid checksum", 46 mil "IPv4 truncated
+packet" e 38 mil `truncated_tcp_payload`). O critério da lista acima é estrutural (checksum e
+truncamento até a camada de transporte), não ajustado a esses números.
+
+### D78 — Avaliação lê os alertas em fluxo
+2026-11-28 · fase 10 · implementação · tabelas idênticas às da leitura anterior
+
+**Contexto:** na primeira execução completa da fase 10, a avaliação C3 × Zeek × Suricata do
+CIC-DDoS2019 (6,25 milhões de alertas do Zeek e 1,79 milhão do Suricata) esgotou a memória da
+máquina de 15 GB: a avaliação carregava todos os alertas, com o `detalhe` decodificado.
+
+**Escolha:** `tcpmon eval` lê o `alerts.csv` em fluxo e guarda, por janela, só o que as métricas
+usam: número de alertas, alertas por motivo, menor `t_alerta` por chave (IP de origem e IP do
+servidor) e os servidores dos alertas `AGG_HANDSHAKE_PENDENTE`. A lista completa só é carregada
+para os testes de inclusão entre C1, C2 e C3. As regras de janela, de casamento por chave e de
+latência não mudam.
+
+**Verificação:** as avaliações do laboratório (C1/C2/C3 e C3 × baselines) saíram byte a byte
+iguais às da leitura anterior, e um teste confere o resumo lido em fluxo contra o da lista. A
+avaliação dos baselines do CIC-DDoS2019 passou a usar 172 MB de pico.
+
+**Retomada:** a execução do CIC-DDoS2019 parou nessa avaliação. Calibração, C1–C3, avaliação,
+recorte, analítica e as execuções do Zeek e do Suricata já estavam gravadas; só as duas
+avaliações dos baselines (`baselines/` e `recorte_rajada/baselines/`) foram refeitas com os
+mesmos comandos, e o `experimento.json` registra a retomada. Os demais experimentos rodaram
+do início.
+
+### D79 — Baselines nos três experimentos: resultados e observações
+2026-11-28 · fase 10 · aberta · nada foi ajustado; três perguntas para a equipe
+
+Execuções: `experiments/run.py` com a conversão da D77 e a avaliação da D78 (commit 0ffb4ec;
+no CIC-DDoS2019, calibração, C1–C3 e baselines do commit 23593ac, retomada descrita na D78). A
+C1–C3 reproduz byte a byte as tabelas da v0.6.0 nos cinco experimentos (`metricas.csv`,
+`mcnemar.csv`, `episodios.csv`, `falsos_alarmes.csv`). Tabelas em `eval-*/baselines/`.
+
+P_FA por janela benigna:
+
+| Experimento | C3 | Zeek | Suricata |
+| --- | --- | --- | --- |
+| Laboratório (W = 1 s) | 0,002 | 0,005 | 0,198 |
+| Laboratório (W = 5 s) | 0,016 | 0,021 | 0,691 |
+| Laboratório (W = 10 s) | 0,035 | 0,053 | 0,912 |
+| CIC-IDS2017 | 0,043 | 0,159 | 0,320 |
+| CIC-DDoS2019 | 0,041 | 0,122 | 0,532 |
+
+- **Laboratório, Zeek:** detecta todos os ACK sem SYN e null (P_D = 1, latência de cerca de 5 s,
+  o tempo de escrita do `conn.log`), mas quase nada de SYN Flood (0,001 e 0), handshake
+  incompleto (0), varredura horizontal (0) e Xmas (0,010). As conexões do SYN Flood com origem
+  forjada e as 60 do handshake incompleto têm histórico `Sh` (SYN e SYN-ACK, sem o ACK final), e
+  o Zeek as grava como **S1**, que não está entre os sete estados da D77 (33 441 conexões S1 no
+  teste). A varredura horizontal fica em RSTO (`ShR`: o nmap responde ao SYN-ACK com RST) e o
+  Xmas em RSTR (`Fr`), também fora da lista; ACK sem SYN (`Ar`) e null (`r`) ficam em RSTRH, que
+  está na lista. Fica como está.
+- **Laboratório, Suricata:** todos os 1 843 alertas são o SID 2210044 ("STREAM Packet with
+  invalid timestamp"), em tráfego benigno e de ataque. P_D de SYN Flood entre 0,17 (W = 1 s) e
+  0,87 (W = 10 s), acompanhando a P_FA: com janelas maiores, quase toda janela tem um desses
+  alertas no servidor alvo.
+- **Latência negativa:** com W = 5 s e W = 10 s, a mediana de latência do Suricata no SYN Flood
+  sai negativa (−1,0 s e −7,4 s). A janela positiva começa antes de `t_inicio`, e o alerta do
+  servidor alvo anterior ao ataque conta como o primeiro alerta que casa. A definição do guia
+  (t_alerta − t_inicio) foi aplicada sem corte.
+- **CIC-IDS2017:** DDoS LOIT: Zeek 0,93, C3 0,55, Suricata 0,24 (só C3 em 1 janela, só Zeek em
+  458). Botnet Ares: Suricata 0,24, Zeek 0,05, C3 0,03. Varreduras sS e sT: C3 0,49 e 0,69, Zeek
+  0,50 e 0,70 (diferenças sem significância depois de Holm), Suricata ≤ 0,02. Alertas do
+  Suricata mais frequentes: 2221036 (HTTP), 2200121 (Ethertype desconhecido), 2210045/2210046
+  (stream).
+- **CIC-DDoS2019:** no episódio inteiro de SYN Flood, P_D de 0,068 (C3), 0,080 (Zeek) e 0,007
+  (Suricata). No recorte da rajada (D76): 0,967 (C3), 0,896 (Zeek), 0,275 (Suricata). Na tabela
+  C3 × Zeek, há 485 janelas detectadas pelos dois, 38 só pela C3 e nenhuma só pelo Zeek. Nas
+  reflexões UDP os baselines detectam mais (LDAP: Suricata 0,89, Zeek 0,38; MSSQL: 0,80 e 0,79),
+  e o tcpmon só olha TCP. Alertas do Suricata: 2200038 ("UDP packet too small", 910 mil) e
+  2200070 ("FRAG IPv4 Fragmentation overlap", 863 mil).
+- **Custo** (mesmos quadros; memória anônima do container para os baselines, RSS do processo
+  para a C3): CIC-DDoS2019, 61,4 milhões de pacotes: C3 696 s e 6,4 GB, Zeek 529 s e 4,7 GB,
+  Suricata 98 s e 1,0 GB. CIC-IDS2017, 10 milhões: C3 144 s e 220 MB, Zeek 104 s e 168 MB,
+  Suricata 40 s e 1,7 GB. Laboratório, 682 mil: C3 10,5 s, Zeek 5,8 s, Suricata 21 s.
+
+**Para a equipe:**
+1. Zeek: incluir S1 com histórico sem o ACK final do cliente (por exemplo `Sh`), RSTO e RSTR
+   entre os estados que viram alerta, ou manter os sete estados da D77 e reportar como resultado
+   que, assim convertido, o Zeek não vê o SYN Flood com SYN-ACK respondido, a varredura e o Xmas? Mudar agora seria uma escolha feita depois de ver os
+   resultados, e isso precisa constar no artigo.
+2. Latência negativa: reportar como está (o alerta veio antes do ataque, na janela positiva) ou
+   contar a latência só de alertas com `t_evidencia ≥ t_inicio`? A regra vale para todas as
+   configurações.
+3. Suricata no laboratório: o SID 2210044 (timestamp TCP inválido) aparece no tráfego benigno.
+   Manter como alerta (D77: tudo o que não é checksum nem truncamento conta) ou tratá-lo como
+   artefato da captura?
+

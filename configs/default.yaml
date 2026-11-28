@@ -31,3 +31,22 @@ avaliacao:
   classes_syn_flood: []      # D76: SYN Flood dos datasets reais (validação analítica com λ̂_A estimado)
 # tau_hs_origem: documentacao_dataset  # D39: origem de tau_hs_s gravada em run.json quando ele não
                                        # vem do metadado do laboratório (opcional)
+baselines:                   # D41/D77: Zeek e Suricata sobre os mesmos quadros (tcpmon baseline)
+  amostragem_memoria_s: 0.5  # intervalo de amostragem da memória anônima do container
+  preparados: data/baselines/  # pcaps únicos gravados quando a captura tem vários arquivos ou recorte
+  zeek:
+    imagem: zeek/zeek:8.0.11@sha256:3882d4b46fa82993ecb50b8881389fe4e40e8e2ba77547402f72b65a5a89591b
+    estados_conn: [S0, REJ, RSTOS0, RSTRH, SH, SHR, OTH]
+    protocolos_conn: [tcp]   # os estados acima descrevem o handshake TCP (D77)
+    weird_artefatos: [bad_IP_checksum, bad_TCP_checksum, bad_UDP_checksum, bad_ICMP_checksum,
+                      bad_MH_checksum, truncated_IP, truncated_IP_len, internally_truncated_header,
+                      truncated_tcp_payload, truncated_ethernet_frame, truncated_link_header,
+                      truncated_Linux_SLL_header, truncated_Linux_SLL2_header, truncated_vlan_frame,
+                      truncated_VLAN_header, truncated_inner_IP, truncated_IPv6_option]
+  suricata:
+    imagem: jasonish/suricata:8.0.8@sha256:d5a3a1785299ab40918d465e54fedf8e3afeeedba76bb64b0cc74dbc20bda2c3
+    regras: data/regras/emerging.rules-suricata-8.0.8-20261127.tar.gz
+    regras_data: "2026-11-27T21:25:47Z"  # Last-Modified do snapshot do ET Open (não se baixa por data)
+    regras_sha256: 20881294c5b80f7fc8b9378d6075b66d6980cb869fe75b65e1d43279aab08ca1
+    sids_artefatos: [2200003, 2200013, 2200014, 2200026, 2200031, 2200122,
+                     2200073, 2200074, 2200075, 2200076, 2200077, 2200078, 2200079]

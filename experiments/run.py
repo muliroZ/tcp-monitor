@@ -13,7 +13,9 @@ Para cada configuração de experimento:
    de memória medido seja o da configuração);
 4. avalia (tcpmon eval), repete a avaliação para cada valor de
    ``avaliacao.sensibilidade_tolerancia_s`` (D38) e faz a validação analítica (tcpmon analytic);
-5. grava ``<saida>/experimento.json`` com as pastas produzidas.
+5. com ``experimento.baselines`` (D41/D77), roda Zeek e/ou Suricata sobre os mesmos quadros da
+   C3 e avalia C3 × baselines à parte, em ``<avaliação>/baselines/`` (e no recorte, se houver);
+6. grava ``<saida>/experimento.json`` com as pastas produzidas.
 """
 
 from __future__ import annotations
@@ -127,6 +129,24 @@ def experimento(caminho: Path, forcar_geracao: bool) -> dict:
             "analitica": rodar(TCPMON + ["analytic", "--calibracao", str(Path(cal).parent), "--teste", execucoes["C3"],
                                          "--rotulos", rot_rec, "--saida", str(Path(execucoes["C3"]) / "recorte_rajada")]),
         }
+    # D41/D77: Zeek e Suricata sobre os mesmos quadros, avaliados à parte com a C3.
+    baselines = None
+    ferramentas = exp.get("baselines") or []
+    if ferramentas and "C3" in execucoes:
+        pastas = {}
+        for f in ferramentas:
+            pastas[f] = rodar(TCPMON + ["baseline", "--config", str(caminho), "--ferramenta", f,
+                                        "--referencia", execucoes["C3"]])
+        args_b = TCPMON + ["eval", "--rotulos", cfg.entrada.rotulos, "--quieto", "--run", execucoes["C3"]]
+        for pasta in pastas.values():
+            args_b += ["--run", pasta]
+        baselines = {"execucoes": pastas, "avaliacao": rodar(args_b + ["--saida", str(Path(avaliacao) / "baselines")])}
+        if recorte:
+            args_br = list(args_b)
+            args_br[args_br.index("--rotulos") + 1] = recorte["rotulos"]
+            baselines["avaliacao_recorte_rajada"] = rodar(
+                args_br + ["--saida", str(Path(avaliacao) / "recorte_rajada" / "baselines")]
+            )
     resumo = {
         "config": str(caminho),
         "quando": datetime.now().isoformat(timespec="seconds"),
@@ -136,6 +156,7 @@ def experimento(caminho: Path, forcar_geracao: bool) -> dict:
         "sensibilidade_tolerancia": sensibilidade,
         "analitica": analitica,
         "recorte_rajada": recorte,
+        "baselines": baselines,
     }
     saida = REPO / cfg.saida
     saida.mkdir(parents=True, exist_ok=True)

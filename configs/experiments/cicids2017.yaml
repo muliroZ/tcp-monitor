@@ -24,3 +24,4 @@ experimento:
   agenda: configs/rotulos/cicids2017_agenda.csv        # D59, D67
   agenda_dias: ["2017-07-07"]
   configuracoes: [[1], [1, 2], [1, 2, 3]]
+  baselines: [zeek, suricata]  # D41/D77: avaliados à parte com a C3 (tcpmon baseline)

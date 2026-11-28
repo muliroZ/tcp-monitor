@@ -151,3 +151,26 @@ def test_eval_ponta_a_ponta(tmp_path):
     av60 = json.loads((saida60 / "avaliacao.json").read_text())
     assert av60["tolerancia_rotulo_s"] == 60.0 and av60["janelas_tolerancia"] > 0
     assert av60["janelas_benignas"] + av60["janelas_tolerancia"] <= av["janelas_benignas"]
+
+
+def test_resumo_lido_em_fluxo_igual_ao_da_lista(tmp_path):
+    """D78: o resumo por janela lido do alerts.csv em fluxo é o mesmo da lista de alertas."""
+    from tcpmon.alerts import iter_campos_avaliacao, write_alerts
+    from tcpmon.eval.windows import resumir_por_janela
+
+    alertas = [
+        alerta(3, cliente="10.0.0.66:1", servidor="10.0.0.10:80", t_alerta=3.9),
+        alerta(3, cliente="10.0.0.66:2", servidor="10.0.0.10:80", t_alerta=3.2, motivo="Y"),
+        alerta(4, servidor="10.0.0.10", t_alerta=4.5, motivo="AGG_HANDSHAKE_PENDENTE"),
+        alerta(7, cliente="[2001:db8::1]:5", t_alerta=7.1),
+        alerta(-1, cliente="1.2.3.4:1", t_alerta=-0.5),
+    ]
+    write_alerts(tmp_path / "alerts.csv", "r", alertas)
+    lido = resumir_por_janela(iter_campos_avaliacao(tmp_path / "alerts.csv"))
+    lista = alertas_por_janela(alertas)
+    assert lido.keys() == lista.keys()
+    for i in lido:
+        a, b = lido[i], lista[i]
+        assert (a.n, a.motivos, a.t_min, a.servidores_agregador) == (b.n, b.motivos, b.t_min, b.servidores_agregador)
+    assert lido[3].n == 2 and lido[3].t_min[("origem", "10.0.0.66")] == 3.2
+    assert lido[4].servidores_agregador == {"10.0.0.10"} and lido[7].servidores() == set()

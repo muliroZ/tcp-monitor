@@ -15,12 +15,13 @@ import json
 import math
 from collections import Counter
 from datetime import datetime
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from tcpmon.alerts import read_alerts
+from tcpmon.alerts import iter_campos_avaliacao, read_alerts
 from tcpmon.eval.inclusao import (
     alertas_ausentes,
     divergencia_por_janela,
@@ -29,18 +30,19 @@ from tcpmon.eval.inclusao import (
 )
 from tcpmon.eval.stats import diferenca_pareada, holm, mcnemar, wilson
 from tcpmon.eval.windows import (
-    alertas_por_janela,
     com_alerta,
     detectadas,
     latencia_episodio,
     fora_da_conta_da_execucao,
+    resumir_por_janela,
     rotular,
     tolerancia_da_execucao,
 )
 from tcpmon.io.labels import read_labels, validar
 from tcpmon.io.pcap_reader import sha256_arquivo
 
-PARES = (("C1", "C2"), ("C2", "C3"), ("C1", "C3"))
+# D77: C3 × baselines só aparece quando a avaliação inclui os baselines (família de Holm à parte).
+PARES = (("C1", "C2"), ("C2", "C3"), ("C1", "C3"), ("C3", "Zeek"), ("C3", "Suricata"))
 
 
 def _div(a: float, b: float) -> float:
@@ -52,8 +54,14 @@ class Execucao:
         self.pasta = Path(pasta)
         self.run = json.loads((self.pasta / "run.json").read_text(encoding="utf-8"))
         self.config = self.run["configuracao"]
-        self.alertas = read_alerts(self.pasta / "alerts.csv")
-        self.por_janela = alertas_por_janela(self.alertas)
+        # D78: a avaliação lê os alertas em fluxo e guarda só o resumo por janela.
+        self.por_janela = resumir_por_janela(iter_campos_avaliacao(self.pasta / "alerts.csv"))
+        self.n_alertas = sum(r.n for r in self.por_janela.values())
+
+    @cached_property
+    def alertas(self):
+        """Lista completa, carregada só para os testes de inclusão entre C1, C2 e C3."""
+        return read_alerts(self.pasta / "alerts.csv")
 
 
 def _metricas_config(ex: Execucao, rot, classes) -> tuple[list[dict], list[dict], dict]:
@@ -131,11 +139,11 @@ def _metricas_config(ex: Execucao, rot, classes) -> tuple[list[dict], list[dict]
 def _alertas_por_motivo(ex: Execucao, mascara: np.ndarray, rotulo: str) -> list[dict]:
     cont: Counter = Counter()
     janelas: dict[str, set] = {}
-    for i, lista in ex.por_janela.items():
+    for i, res in ex.por_janela.items():
         if 0 <= i < len(mascara) and mascara[i]:
-            for a in lista:
-                cont[a.motivo] += 1
-                janelas.setdefault(a.motivo, set()).add(i)
+            for m, n in res.motivos.items():
+                cont[m] += n
+                janelas.setdefault(m, set()).add(i)
     return [
         {"config": ex.config, "tipo_janela": rotulo, "motivo": m, "n_alertas": n, "n_janelas": len(janelas[m])}
         for m, n in sorted(cont.items())
@@ -148,20 +156,17 @@ def _pfa_por_servidor(ex: Execucao, rot, servidores: list[str]) -> list[dict]:
     Uma janela benigna é falso alarme do servidor s se tem alerta cujo campo ``servidor`` é s
     (qualquer camada); a coluna ``_agregador`` conta só ``AGG_HANDSHAKE_PENDENTE``.
     """
-    from tcpmon.flows.key import endpoint_ip
-
     n_ben = int(rot.benigna.sum())
     out = []
     for srv in servidores:
         qualquer, agg = set(), set()
-        for i, lista in ex.por_janela.items():
+        for i, res in ex.por_janela.items():
             if not (0 <= i < rot.n and rot.benigna[i]):
                 continue
-            for a in lista:
-                if a.servidor and endpoint_ip(a.servidor) == srv:
-                    qualquer.add(i)
-                    if a.motivo == "AGG_HANDSHAKE_PENDENTE":
-                        agg.add(i)
+            if ("servidor", srv) in res.t_min:
+                qualquer.add(i)
+            if srv in res.servidores_agregador:
+                agg.add(i)
         lo, hi = wilson(len(qualquer), n_ben)
         lo_a, hi_a = wilson(len(agg), n_ben)
         out.append(
@@ -246,7 +251,7 @@ def avaliar(
         trans += _alertas_por_motivo(ex, rot.transicao, "transicao")
         trans += _alertas_por_motivo(ex, rot.tolerancia, "tolerancia")  # D38
         trans += _alertas_por_motivo(ex, rot.fora_da_conta, "fora_da_conta")  # D64
-        fora = sum(len(v) for i, v in ex.por_janela.items() if not (0 <= i < rot.n))
+        fora = sum(r.n for i, r in ex.por_janela.items() if not (0 <= i < rot.n))
         dsp = ex.run["desempenho"]
         desemp.append(
             {
@@ -257,7 +262,7 @@ def avaliar(
                 "pacotes_por_segundo": dsp["pacotes_por_segundo"],
                 "pico_fluxos_em_memoria": dsp["pico_fluxos_em_memoria"],
                 "pico_memoria_processo_mb": dsp["pico_memoria_processo_mb"],
-                "alertas_total": len(ex.alertas),
+                "alertas_total": ex.n_alertas,
                 "alertas_fora_das_janelas_completas": fora,
             }
         )
