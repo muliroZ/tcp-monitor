@@ -331,7 +331,10 @@ com a lista do zip, sem MD5 publicado). Achados:
 
 ### Pendências que continuam com a equipe
 
-Nenhuma em 2026-11-28. Resolvidas: "First Day" do CIC-DDoS2019 baixado e verificado (D69, D74),
+- D80: o pico de memória dos baselines varia muito entre execuções iguais; como reportar o
+  custo de memória no artigo (só o tempo, a faixa, ou mudar a medição)?
+
+Resolvidas em 2026-11-28: "First Day" do CIC-DDoS2019 baixado e verificado (D69, D74),
 servidores confirmados (D74), agendas conferidas (D67), varreduras sem pacotes fora da conta
 (D68), restrição a TCP no `conn.log` do Zeek (D77) e as três perguntas da D79.
 
@@ -1145,7 +1148,8 @@ P_FA por janela benigna:
   Suricata mais frequentes: 2221036 (HTTP), 2200121 (Ethertype desconhecido), 2210045/2210046
   (stream).
 - **CIC-DDoS2019:** no episódio inteiro de SYN Flood, P_D de 0,068 (C3), 0,080 (Zeek) e 0,007
-  (Suricata). No recorte da rajada (D76): 0,967 (C3), 0,896 (Zeek), 0,275 (Suricata). Na tabela
+  (Suricata). No recorte da rajada (D76): 0,967 (C3), 0,896 (Zeek), 0,275 (Suricata; 0,283 a 0,336 entre as cinco
+  repetições da D80). Na tabela
   C3 × Zeek, há 485 janelas detectadas pelos dois, 38 só pela C3 e nenhuma só pelo Zeek. Nas
   reflexões UDP os baselines detectam mais (LDAP: Suricata 0,89, Zeek 0,38; MSSQL: 0,80 e 0,79),
   e o tcpmon só olha TCP. Alertas do Suricata: 2200038 ("UDP packet too small", 910 mil) e
@@ -1202,3 +1206,23 @@ Ares com 876 contra 881 janelas detectadas; as demais classes iguais.
 tabela principal (`eval-*/baselines/`) usa a primeira execução; cada repetição é avaliada com a
 C3 em `baselines/repeticoes/` e `faixa_repeticoes_suricata.csv` dá o mínimo e o máximo de TP,
 FN, FP, TN, P_D e P_FA por classe. O artigo reporta a faixa.
+
+**Resultados com a D80** (`experiments/run.py --todos`, 2026-11-28): a C1–C3 sai byte a byte
+igual à da v0.7.0 nos cinco experimentos, e o Zeek com `-D` dá as mesmas contagens de antes em
+todas as classes. Faixa do Suricata entre as cinco repetições:
+- laboratório (W = 1, 5 e 10 s): as cinco execuções iguais em todas as classes;
+- CIC-IDS2017: P_FA de 0,3198 a 0,3204 (FP de 6 210 a 6 222); Botnet Ares com P_D de 0,243 a
+  0,246; as demais classes iguais;
+- CIC-DDoS2019: SYN Flood com TP de 157 a 186 janelas (P_D de 0,007 a 0,008 no episódio
+  inteiro; de 0,283 a 0,336 no recorte da rajada); P_FA e as reflexões UDP iguais.
+
+Na tabela principal (primeira execução), em relação à v0.7.0, só o Suricata mudou: no
+CIC-DDoS2019, SYN Flood com 157 janelas detectadas em vez de 153 (recorte: 0,283 em vez de
+0,275); no CIC-IDS2017, P_FA de 0,3195 para 0,3204 e Botnet Ares de 870 para 881 janelas.
+
+**Custo:** o pico de memória anônima do container varia muito entre repetições iguais (Suricata
+no CIC-IDS2017: de 1,8 a 5,1 GB; no CIC-DDoS2019: de 3,7 a 6,9 GB), e o do Zeek também saiu
+diferente do da v0.7.0 (CIC-IDS2017: 3,1 GB contra 168 MB). Os números de memória da D79 não
+são comparáveis entre execuções e devem ser lidos com cuidado; o tempo é estável (Suricata com
+uma thread: 186–201 s no CIC-DDoS2019, 65–71 s no CIC-IDS2017, 18–19 s no laboratório). Fica
+registrado para a equipe; nada foi mudado na medição.
