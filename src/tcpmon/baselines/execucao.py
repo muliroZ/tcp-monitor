@@ -177,11 +177,14 @@ def _rodar_zeek(bcfg: dict, pcap: Path, pasta: Path, amostra_s: float) -> tuple[
     (pasta / "tcpmon.zeek").write_text(SCRIPT_ZEEK, encoding="utf-8")
     montagens = _monte(pcap, f"/in/{pcap.name}") + _monte(pasta / "tcpmon.zeek", "/s/tcpmon.zeek")
     # Só scripts base (-b não é usado: o padrão carrega base/init-default; local.zeek não é carregado).
+    # D80: -D zera as sementes do Zeek (sem isso cada processo sorteia as suas e a saída muda).
+    deterministico = bool(z["deterministico"])
+    opcao_d = "-D " if deterministico else ""
     medida = _rodar_container(
-        z["imagem"], montagens, ["sh", "-c", f"cd /out/logs && zeek -C -r /in/{pcap.name} /s/tcpmon.zeek"],
+        z["imagem"], montagens, ["sh", "-c", f"cd /out/logs && zeek {opcao_d}-C -r /in/{pcap.name} /s/tcpmon.zeek"],
         pasta, amostra_s,
     )
-    info = {"versao": _versao(z["imagem"], "zeek --version"), "imagem": z["imagem"],
+    info = {"versao": _versao(z["imagem"], "zeek --version"), "imagem": z["imagem"], "deterministico": deterministico,
             "estados_conn": list(z["estados_conn"]), "protocolos_conn": list(z["protocolos_conn"]),
             "weird_artefatos": list(z["weird_artefatos"])}
     return medida, info
@@ -241,11 +244,15 @@ def _regras_suricata(s: dict, pasta: Path) -> dict:
             saida["fast"]["enabled"] = "no"
         if "eve-log" in saida:
             saida["eve-log"]["types"] = [t for t in saida["eve-log"]["types"] if isinstance(t, dict) and "alert" in t]
+    # D80: o tamanho dos blocos de remontagem é sorteado por padrão; fixo, a saída se repete.
+    remontagem = conf["stream"]["reassembly"]
+    remontagem["randomize-chunk-size"] = "yes" if s["remontagem_aleatoria"] else "no"
     conf["default-rule-path"] = "/regras"
     conf["rule-files"] = ["suricata.rules"]
     (etc / "suricata.yaml").write_text("%YAML 1.1\n---\n" + _yaml_texto(conf), encoding="utf-8")
     return {"regras": str(tar), "regras_sha256": sha, "regras_data": s.get("regras_data"),
-            "arquivos_et_open": arquivos, "sids_artefatos": list(s["sids_artefatos"])}
+            "arquivos_et_open": arquivos, "sids_artefatos": list(s["sids_artefatos"]),
+            "remontagem_aleatoria": bool(s["remontagem_aleatoria"])}
 
 
 def _rodar_suricata(bcfg: dict, pcap: Path, pasta: Path, amostra_s: float) -> tuple[dict, dict]:
@@ -254,13 +261,16 @@ def _rodar_suricata(bcfg: dict, pcap: Path, pasta: Path, amostra_s: float) -> tu
     montagens = _monte(pcap, f"/in/{pcap.name}") + _monte(pasta / "etc", "/cfg") + _monte(pasta / "regras", "/regras")
     medida = _rodar_container(
         s["imagem"], montagens,
-        ["suricata", "-c", "/cfg/suricata.yaml", "-r", f"/in/{pcap.name}", "-l", "/out", "-k", "none"],
+        # D80: com várias threads (autofp) a ordem entre fluxos muda de uma execução para outra.
+        ["suricata", "-c", "/cfg/suricata.yaml", "-r", f"/in/{pcap.name}", "-l", "/out", "-k", "none",
+         "--runmode", str(s["runmode"])],
         pasta, amostra_s,
     )
     texto_log = (pasta / "suricata.log").read_text(encoding="utf-8", errors="replace") if (pasta / "suricata.log").exists() else ""
     info["carga_regras"] = [l.strip() for l in texto_log.splitlines() if "rules successfully loaded" in l or "signatures processed" in l]
     info["versao"] = _versao(s["imagem"], "suricata -V")
     info["imagem"] = s["imagem"]
+    info["runmode"] = str(s["runmode"])
     return medida, info
 
 

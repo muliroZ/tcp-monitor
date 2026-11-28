@@ -170,3 +170,28 @@ def test_cli_baseline_argumentos():
     assert (a.ferramenta, a.referencia) == ("zeek", "r")
     with pytest.raises(SystemExit):
         build_parser().parse_args(["baseline", "--config", "c.yaml", "--ferramenta", "snort", "--referencia", "r"])
+
+
+def test_faixa_entre_repeticoes(tmp_path):
+    from tcpmon.baselines.repeticoes import faixa
+
+    pastas = []
+    for i, (tp, fp) in enumerate([(10, 3), (12, 2), (11, 3)]):
+        d = tmp_path / f"e{i}"
+        d.mkdir()
+        linhas = [{"config": "Suricata", "classe": "c", "TP": tp, "FN": 20 - tp, "FP": fp, "TN": 50 - fp,
+                   "P_D": tp / 20, "P_FA": fp / 50},
+                  {"config": "Suricata", "classe": "null", "TP": 0, "FN": 5, "FP": fp, "TN": 50 - fp,
+                   "P_D": 0.0, "P_FA": fp / 50},
+                  {"config": "C3", "classe": "c", "TP": 1, "FN": 19, "FP": 0, "TN": 50, "P_D": 0.05, "P_FA": 0.0}]
+        import pandas as pd
+
+        pd.DataFrame(linhas).to_csv(d / "metricas.csv", index=False)
+        pastas.append(d)
+    f = faixa(pastas, "Suricata")
+    r, nulo = f.to_dict("records")
+    assert nulo["classe"] == "null"
+    assert r["repeticoes"] == 3 and (r["TP_min"], r["TP_max"]) == (10, 12) and (r["FP_min"], r["FP_max"]) == (2, 3)
+    assert (r["P_D_min"], r["P_D_max"]) == (0.5, 0.6)
+    with pytest.raises(ValueError, match="Zeek"):
+        faixa(pastas, "Zeek")

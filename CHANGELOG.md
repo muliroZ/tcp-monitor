@@ -3,6 +3,21 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
+## [0.7.1] — 2026-11-28
+
+### Corrigido
+- D80: os baselines não repetiam a saída. Zeek com `-D` (repete byte a byte); Suricata com
+  `--runmode single` e sem `randomize-chunk-size`. A variação que sobra no Suricata (cerca de 1%
+  dos alertas) é medida: `repeticoes: 5` e `faixa_repeticoes_suricata.csv` com mínimo e máximo
+  por classe. Experimentos refeitos: C1–C3 e Zeek iguais aos da v0.7.0; no Suricata, SYN Flood
+  do CIC-DDoS2019 no recorte da rajada com P_D de 0,283 a 0,336 entre as repetições.
+
+### Alterado
+- D68 decidida pela equipe: `portscan_sP`, `sU`, `sO`, `sL`, `sI` e `b` também ficam fora da
+  conta no CIC-IDS2017 (sem pacotes TCP na captura); experimento refeito.
+- D67 (agendas conferidas, sem correção), D77 (só TCP no `conn.log` do Zeek) e D79 (estados do
+  Zeek, latência sem corte, SID 2210044 como alerta) decididas pela equipe, sem mudança de código.
+
 ## [0.7.0] — 2026-11-28
 
 Fase 10: baselines Zeek e Suricata (D41).
