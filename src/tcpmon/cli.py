@@ -145,6 +145,16 @@ def _cmd_recorte(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_baseline(args: argparse.Namespace) -> int:
+    from tcpmon.baselines.execucao import executar_baseline, verificar_docker
+    from tcpmon.config import load_config
+
+    verificar_docker()
+    pasta = executar_baseline(load_config(args.config), args.ferramenta, args.referencia, args.saida)
+    print(pasta)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="tcpmon",
@@ -219,6 +229,13 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--dias", nargs="+", default=None, help="só os episódios destas datas locais (AAAA-MM-DD)")
     g.add_argument("--estrito", action="store_true", help="termina com erro (código 2) se houver problemas")
     g.set_defaults(func=_cmd_agenda)
+
+    b = sub.add_parser("baseline", help="roda Zeek ou Suricata sobre o pcap de uma execução e converte os alertas (D77)")
+    b.add_argument("--config", required=True, help="arquivo YAML da configuração (bloco 'baselines')")
+    b.add_argument("--ferramenta", required=True, choices=["zeek", "suricata"])
+    b.add_argument("--referencia", required=True, help="pasta de uma execução do tcpmon sobre o mesmo pcap (grade de janelas)")
+    b.add_argument("--saida", default=None, help="sobrescreve a pasta base de saída")
+    b.set_defaults(func=_cmd_baseline)
 
     return p
 

@@ -23,7 +23,8 @@ Janelas ``[t0 + i·W, t0 + (i+1)·W)``, i = 0 … n−1 (n = janelas completas d
 from __future__ import annotations
 
 import math
-from collections import defaultdict
+from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -156,24 +157,68 @@ def casa(alerta: Alerta, chave_tipo: str, chave_valor: str) -> bool:
     return False
 
 
-def alertas_por_janela(alertas: list[Alerta]) -> dict[int, list[Alerta]]:
-    out: dict[int, list[Alerta]] = defaultdict(list)
-    for a in alertas:
-        out[a.janela].append(a)
-    return out
+AGREGADOR_HANDSHAKE = "AGG_HANDSHAKE_PENDENTE"
 
 
-def detectadas(r: Rotulagem, por_janela: dict[int, list[Alerta]], classe: str) -> np.ndarray:
+class ResumoJanela:
+    """O que a avaliação usa dos alertas de uma janela (D78).
+
+    - ``n``: número de alertas;
+    - ``motivos``: alertas por motivo;
+    - ``t_min``: menor ``t_alerta`` por chave ``("origem", IP do cliente)`` e
+      ``("servidor", IP do servidor)`` — basta para decidir se a janela casa com uma chave e
+      para a latência (primeiro alerta que casa);
+    - ``servidores_agregador``: IPs de servidor dos alertas ``AGG_HANDSHAKE_PENDENTE``.
+    """
+
+    __slots__ = ("n", "motivos", "t_min", "servidores_agregador")
+
+    def __init__(self) -> None:
+        self.n = 0
+        self.motivos: Counter = Counter()
+        self.t_min: dict[tuple[str, str], float] = {}
+        self.servidores_agregador: set[str] = set()
+
+    def adicionar(self, motivo: str, cliente: str, servidor: str, t_alerta: float) -> None:
+        self.n += 1
+        self.motivos[motivo] += 1
+        for chave in (("origem", endpoint_ip(cliente)) if cliente else None,
+                      ("servidor", endpoint_ip(servidor)) if servidor else None):
+            if chave is not None:
+                atual = self.t_min.get(chave)
+                if atual is None or t_alerta < atual:
+                    self.t_min[chave] = t_alerta
+        if servidor and motivo == AGREGADOR_HANDSHAKE:
+            self.servidores_agregador.add(endpoint_ip(servidor))
+
+    def servidores(self) -> set[str]:
+        return {v for (t, v) in self.t_min if t == "servidor"}
+
+
+def resumir_por_janela(campos: Iterable[tuple[int, str, str, str, float]]) -> dict[int, ResumoJanela]:
+    """Resumo por janela a partir de ``(janela, motivo, cliente, servidor, t_alerta)``."""
+    out: dict[int, ResumoJanela] = defaultdict(ResumoJanela)
+    for janela, motivo, cliente, servidor, t_alerta in campos:
+        out[janela].adicionar(motivo, cliente, servidor, t_alerta)
+    return dict(out)
+
+
+def alertas_por_janela(alertas: Iterable[Alerta]) -> dict[int, ResumoJanela]:
+    return resumir_por_janela((a.janela, a.motivo, a.cliente, a.servidor, a.t_alerta) for a in alertas)
+
+
+def detectadas(r: Rotulagem, por_janela: dict[int, ResumoJanela], classe: str) -> np.ndarray:
     """bool[n]: janelas positivas da classe com alerta cuja chave casa."""
     pos = r.positivas[classe]
     out = np.zeros(r.n, dtype=bool)
     for i in np.flatnonzero(pos):
-        ch = r.chaves[(classe, int(i))]
-        out[i] = any(casa(a, t, v) for a in por_janela.get(int(i), ()) for (t, v) in ch)
+        res = por_janela.get(int(i))
+        if res is not None:
+            out[i] = any(ch in res.t_min for ch in r.chaves[(classe, int(i))])
     return out
 
 
-def com_alerta(r: Rotulagem, por_janela: dict[int, list[Alerta]]) -> np.ndarray:
+def com_alerta(r: Rotulagem, por_janela: dict[int, ResumoJanela]) -> np.ndarray:
     out = np.zeros(r.n, dtype=bool)
     for i in por_janela:
         if 0 <= i < r.n:
@@ -181,14 +226,16 @@ def com_alerta(r: Rotulagem, por_janela: dict[int, list[Alerta]]) -> np.ndarray:
     return out
 
 
-def latencia_episodio(r: Rotulagem, e: Episodio, por_janela: dict[int, list[Alerta]]) -> float | None:
+def latencia_episodio(r: Rotulagem, e: Episodio, por_janela: dict[int, ResumoJanela]) -> float | None:
     """t_alerta do primeiro alerta que casa com o episódio menos t_inicio do episódio.
 
     Casa: mesma chave e janela (de t_evidencia) entre as janelas positivas do episódio.
     """
     melhor = None
+    chave = (e.chave_tipo, e.chave_valor)
     for i in r.janelas_do_episodio[e.episodio]:
-        for a in por_janela.get(i, ()):
-            if casa(a, e.chave_tipo, e.chave_valor) and (melhor is None or a.t_alerta < melhor):
-                melhor = a.t_alerta
+        res = por_janela.get(i)
+        t = res.t_min.get(chave) if res is not None else None
+        if t is not None and (melhor is None or t < melhor):
+            melhor = t
     return None if melhor is None else melhor - e.t_inicio
