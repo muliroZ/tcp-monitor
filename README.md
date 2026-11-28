@@ -326,6 +326,10 @@ configs/                   # default.yaml e experimentos
 tests/                     # pytest
 ```
 
+Síntese do projeto e dos resultados para o artigo em
+[docs/resultados_alcancados.md](docs/resultados_alcancados.md) (tabelas completas em
+[docs/apendice_tabelas.md](docs/apendice_tabelas.md)).
+
 Decisões de implementação não cobertas pelo guia estão em [DECISIONS.md](DECISIONS.md);
 histórico de versões em [CHANGELOG.md](CHANGELOG.md).
 
