@@ -30,7 +30,7 @@ as curvas teóricas do modelo M/G/∞.
 | 7 | Avaliação | ✅ |
 | 8 | Validação analítica | ✅ |
 | 9 | CIC-IDS2017 e CIC-DDoS2019 (D37) | pipeline completo roda sobre um dia de cada (D75) |
-| 10 | Baselines Zeek e Suricata (D41, D77) | implementado; execução nos três experimentos |
+| 10 | Baselines Zeek e Suricata (D41, D77) | ✅ rodados nos três experimentos (D79) |
 
 Limitações reportadas no artigo (decididas pela equipe):
 
@@ -128,6 +128,9 @@ regras, o tempo de parede e o pico de memória anônima do container. A avaliaç
 McNemar C3 × Zeek e C3 × Suricata. A tabela 2×2 de cada par (só C3, só baseline, ambos,
 nenhum) é a medida de complementaridade. `experiments/run.py` faz isso quando
 `experimento.baselines` está presente, em `eval-<data>/baselines/`.
+
+Primeiros resultados e perguntas abertas na D79. A avaliação lê os alertas em fluxo (D78): os
+baselines do CIC-DDoS2019 somam 8 milhões de alertas.
 
 ### Rótulos dos datasets reais
 

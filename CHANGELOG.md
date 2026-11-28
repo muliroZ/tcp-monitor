@@ -3,7 +3,7 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/);
 versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [0.7.0] — 2026-11-28
 
 Fase 10: baselines Zeek e Suricata (D41).
 
@@ -18,6 +18,14 @@ Fase 10: baselines Zeek e Suricata (D41).
 - McNemar C3 × Zeek e C3 × Suricata em `tcpmon eval`, quando as execuções estão presentes.
 - Leitor de pcap expõe os quadros crus (`quadros`, `quadros_captura`), com a mesma ordem e
   o mesmo recorte da leitura do tcpmon.
+
+### Alterado
+- D78: `tcpmon eval` lê os alertas em fluxo e guarda só um resumo por janela; as tabelas não
+  mudam e a memória deixa de crescer com o número de alertas (os baselines do CIC-DDoS2019
+  somam 8 milhões).
+- D79: primeiros resultados de C3 × Zeek × Suricata no laboratório (W = 1, 5 e 10 s), no
+  CIC-IDS2017 e no CIC-DDoS2019; observações e três perguntas para a equipe. A C1–C3 reproduz as
+  tabelas da v0.6.0.
 
 ## [0.6.0] — 2026-11-28
 
