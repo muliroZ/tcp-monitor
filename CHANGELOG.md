@@ -5,6 +5,12 @@ versões seguem [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+### Corrigido
+- D80: os baselines não repetiam a saída. Zeek com `-D` (repete byte a byte); Suricata com
+  `--runmode single` e sem `randomize-chunk-size`. A variação que sobra no Suricata (cerca de 1%
+  dos alertas) é medida: `repeticoes: 5` e `faixa_repeticoes_suricata.csv` com mínimo e máximo
+  por classe.
+
 ### Alterado
 - D68 decidida pela equipe: `portscan_sP`, `sU`, `sO`, `sL`, `sI` e `b` também ficam fora da
   conta no CIC-IDS2017 (sem pacotes TCP na captura); experimento refeito.

@@ -129,7 +129,13 @@ McNemar C3 × Zeek e C3 × Suricata. A tabela 2×2 de cada par (só C3, só base
 nenhum) é a medida de complementaridade. `experiments/run.py` faz isso quando
 `experimento.baselines` está presente, em `eval-<data>/baselines/`.
 
-Primeiros resultados e perguntas abertas na D79. A avaliação lê os alertas em fluxo (D78): os
+Para a saída se repetir (D80), o Zeek roda com `-D` (sementes zeradas) e o Suricata com uma
+thread de processamento e sem o sorteio do tamanho dos blocos de remontagem. Mesmo assim, cerca
+de 1% dos alertas do Suricata muda entre execuções (fim de fluxo pelo relógio da máquina). Por
+isso ele roda `baselines.suricata.repeticoes` vezes, e `faixa_repeticoes_suricata.csv` dá o
+mínimo e o máximo das métricas entre as repetições.
+
+Primeiros resultados e decisões na D79. A avaliação lê os alertas em fluxo (D78): os
 baselines do CIC-DDoS2019 somam 8 milhões de alertas.
 
 ### Rótulos dos datasets reais

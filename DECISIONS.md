@@ -1173,3 +1173,32 @@ P_FA por janela benigna:
 2. A latência fica como o guia define (t_alerta − t_inicio), sem corte; o artigo explica os
    valores negativos com W = 5 s e 10 s.
 3. O SID 2210044 continua contando como alerta (a lista de artefatos da D77 não muda).
+
+### D80 — Reprodutibilidade dos baselines **[equipe]**
+2026-11-28 · fase 10 · decidida · regra 6
+
+**Contexto:** ao refazer o CIC-IDS2017 (D68), as execuções do Zeek e do Suricata sobre os mesmos
+quadros não repetiram a saída. No Zeek, 8 alertas `bad_HTTP_request` caíram em outras conexões.
+No Suricata, cerca de 230 de 22 mil alertas mudaram de pacote ou de fluxo.
+
+**Causas e correções** (bloco `baselines` de `configs/default.yaml`, gravadas em `run.json`):
+- Zeek: cada processo sorteia suas sementes. `deterministico: true` roda `zeek -D` (sementes
+  zeradas). Duas execuções no CIC-IDS2017 saem byte a byte iguais.
+- Suricata, várias threads de processamento: `runmode: single`.
+- Suricata, `stream.reassembly.randomize-chunk-size` (padrão `yes`, defesa contra evasão): o
+  tamanho dos blocos de remontagem TCP é sorteado, e o mesmo alerta HTTP dispara em pacotes
+  diferentes. `remontagem_aleatoria: false` desliga o sorteio. É a única mudança no
+  comportamento de detecção em relação à configuração padrão da imagem (a D77 só mudava a
+  saída); confirmada pela equipe.
+
+**Variação que sobra no Suricata:** mesmo assim, cerca de 1% dos alertas (224 de 22 mil no
+CIC-IDS2017, sobretudo o SID 2221010) mudam entre execuções. A thread que encerra fluxos por
+tempo esgotado acorda pelo relógio da máquina (513 245 contra 513 179 fluxos encerrados por ela),
+e o Suricata não tem opção para rodar um pcap de forma determinística. Efeito medido no
+CIC-IDS2017 entre duas execuções: P_FA 0,32043 contra 0,32038 (uma janela em 19 mil) e Botnet
+Ares com 876 contra 881 janelas detectadas; as demais classes iguais.
+
+**Decisão da equipe:** cada experimento roda o Suricata `repeticoes: 5` vezes (o Zeek, 1). A
+tabela principal (`eval-*/baselines/`) usa a primeira execução; cada repetição é avaliada com a
+C3 em `baselines/repeticoes/` e `faixa_repeticoes_suricata.csv` dá o mínimo e o máximo de TP,
+FN, FP, TN, P_D e P_FA por classe. O artigo reporta a faixa.
