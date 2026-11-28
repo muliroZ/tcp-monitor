@@ -15,6 +15,7 @@ Para cada configuração de experimento:
    ``avaliacao.sensibilidade_tolerancia_s`` (D38) e faz a validação analítica (tcpmon analytic);
 5. com ``experimento.baselines`` (D41/D77), roda Zeek e/ou Suricata sobre os mesmos quadros da
    C3 e avalia C3 × baselines à parte, em ``<avaliação>/baselines/`` (e no recorte, se houver);
+   com ``baselines.<ferramenta>.repeticoes`` > 1, grava a faixa das métricas entre repetições (D80);
 6. grava ``<saida>/experimento.json`` com as pastas produzidas.
 """
 
@@ -30,6 +31,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "src"))
 
+from tcpmon.baselines.execucao import FERRAMENTAS  # noqa: E402
+from tcpmon.baselines.repeticoes import faixa  # noqa: E402
 from tcpmon.config import load_config  # noqa: E402
 
 TCPMON = [sys.executable, "-m", "tcpmon.cli"]
@@ -133,20 +136,42 @@ def experimento(caminho: Path, forcar_geracao: bool) -> dict:
     baselines = None
     ferramentas = exp.get("baselines") or []
     if ferramentas and "C3" in execucoes:
-        pastas = {}
+        # D80: cada ferramenta roda `baselines.<f>.repeticoes` vezes; a primeira entra na tabela
+        # principal e as demais só na faixa das métricas entre repetições.
+        repeticoes = {f: [] for f in ferramentas}
         for f in ferramentas:
-            pastas[f] = rodar(TCPMON + ["baseline", "--config", str(caminho), "--ferramenta", f,
-                                        "--referencia", execucoes["C3"]])
+            for _ in range(int(cfg.raw["baselines"][f]["repeticoes"])):
+                repeticoes[f].append(rodar(TCPMON + ["baseline", "--config", str(caminho), "--ferramenta", f,
+                                                     "--referencia", execucoes["C3"]]))
+        pastas = {f: r[0] for f, r in repeticoes.items()}
         args_b = TCPMON + ["eval", "--rotulos", cfg.entrada.rotulos, "--quieto", "--run", execucoes["C3"]]
         for pasta in pastas.values():
             args_b += ["--run", pasta]
         baselines = {"execucoes": pastas, "avaliacao": rodar(args_b + ["--saida", str(Path(avaliacao) / "baselines")])}
+        conjuntos = [("avaliacao", cfg.entrada.rotulos, Path(avaliacao) / "baselines")]
         if recorte:
             args_br = list(args_b)
             args_br[args_br.index("--rotulos") + 1] = recorte["rotulos"]
             baselines["avaliacao_recorte_rajada"] = rodar(
                 args_br + ["--saida", str(Path(avaliacao) / "recorte_rajada" / "baselines")]
             )
+            conjuntos.append(("avaliacao_recorte_rajada", recorte["rotulos"],
+                              Path(avaliacao) / "recorte_rajada" / "baselines"))
+        baselines["repeticoes"] = {}
+        for f, pastas_f in repeticoes.items():
+            if len(pastas_f) < 2:
+                continue
+            nome = FERRAMENTAS[f]
+            info = {"execucoes": pastas_f}
+            for chave, rotulos, destino in conjuntos:
+                avals = [destino]
+                for i, pasta in enumerate(pastas_f[1:], start=2):
+                    avals.append(Path(rodar(TCPMON + ["eval", "--rotulos", rotulos, "--quieto", "--run", execucoes["C3"],
+                                                      "--run", pasta, "--saida", str(destino / "repeticoes" / f"{f}_{i}")])))
+                tabela = destino / f"faixa_repeticoes_{f}.csv"
+                faixa(avals, nome).to_csv(tabela, index=False)
+                info[chave] = str(tabela)
+            baselines["repeticoes"][f] = info
     resumo = {
         "config": str(caminho),
         "quando": datetime.now().isoformat(timespec="seconds"),
