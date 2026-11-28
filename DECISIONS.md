@@ -281,9 +281,11 @@ nenhum NULL. As varreduras que aparecem são de SYN: `sS` (cerca de 59 mil SYN),
 como o firewall ligado. As classes estruturais (`xmas`, `null`, `ack_sem_syn`) são avaliadas
 só no laboratório, e o artigo diz que o CIC-IDS2017 não as contém na captura.
 
-Também sem pacotes TCP nas janelas, mas mantidos como positivos com classe própria (D62):
-`sP`, `sU`, `sO`, `sL`, `sI` e `b`. Três deles não usam TCP (`sU`, `sO`) ou não mandam
-pacotes ao alvo (`sL`). Fica para a equipe decidir se também saem da conta.
+Também sem pacotes TCP nas janelas: `sP`, `sU`, `sO`, `sL`, `sI` e `b`. Três deles não usam
+TCP (`sU`, `sO`) ou não mandam pacotes ao alvo (`sL`). Decisão da equipe (2026-11-28): pelo
+mesmo critério, `portscan_sP`, `portscan_sU`, `portscan_sO`, `portscan_sL`, `portscan_sI` e
+`portscan_b` também ficam fora da conta. Com isso, no CIC-IDS2017 só `sS`, `sT`, `sV` e `sR`
+entram como varredura.
 
 Janelas com firewall ligado (D64): o atacante envia algumas centenas de pacotes ao
 servidor (13:55–14:00 e 14:14–14:16; 344 SYN, 270 ACK, 190 RST e 53 outros no total).
@@ -329,11 +331,12 @@ com a lista do zip, sem MD5 publicado). Achados:
 
 ### Pendências que continuam com a equipe
 
-- Baixar o "First Day" do CIC-DDoS2019 (D69).
-- Conferir a transcrição das agendas em `configs/rotulos/` (D67).
-- Confirmar `agregador.servidores`: 192.168.10.50 e 192.168.10.51 no CIC-IDS2017 (em
-  `configs/experiments/cicids2017.yaml`); no CIC-DDoS2019, conferir no pcap do "First Day".
-- Decidir se `sP`, `sU`, `sO`, `sL`, `sI` e `b` também saem da conta (D68).
+- D80: o pico de memória dos baselines varia muito entre execuções iguais; como reportar o
+  custo de memória no artigo (só o tempo, a faixa, ou mudar a medição)?
+
+Resolvidas em 2026-11-28: "First Day" do CIC-DDoS2019 baixado e verificado (D69, D74),
+servidores confirmados (D74), agendas conferidas (D67), varreduras sem pacotes fora da conta
+(D68), restrição a TCP no `conn.log` do Zeek (D77) e as três perguntas da D79.
 
 ---
 
@@ -855,8 +858,8 @@ pendente com a equipe.
 - A validação analítica usa a mesma rotulagem. Execuções sem a chave gravada são tratadas
   como lista vazia: é uma lista de nomes, não um valor numérico do experimento.
 
-### D67 — Rascunhos das agendas do CIC-IDS2017 e do CIC-DDoS2019
-2026-11-27 · fase 9 · aberta · para a equipe conferir
+### D67 — Agendas do CIC-IDS2017 e do CIC-DDoS2019 **[equipe]**
+2026-11-27 · fase 9 · decidida · conferidas pela equipe em 2026-11-28, sem correção
 
 `configs/rotulos/cicids2017_agenda.csv` (49 episódios) e
 `configs/rotulos/cicddos2019_dia1_agenda.csv` (7 episódios), transcritos das páginas da D59.
@@ -1040,8 +1043,8 @@ vai para `run.json`.
 | Zeek `notice.log` | todo registro (com scripts `base` deve ser raro) | `ZEEK_NOTICE_<nota>` | `id.orig` / `id.resp` ou `src`/`dst` | `ts` | `_write_ts` |
 | Suricata `eve.json` | todo `alert`, menos a lista de artefatos | `SURICATA_<sid>` | origem e destino do fluxo (`src`/`dest` trocados quando `direction = to_client`) | `timestamp` | `timestamp` |
 
-- Só conexões TCP do `conn.log` (`baselines.zeek.protocolos_conn`; decisão de implementação,
-  aguardando conferência da equipe): o Zeek usa os mesmos `conn_state` para UDP e ICMP (S0 =
+- Só conexões TCP do `conn.log` (`baselines.zeek.protocolos_conn`; confirmada pela equipe em
+  2026-11-28): o Zeek usa os mesmos `conn_state` para UDP e ICMP (S0 =
   sem resposta), mas os sete estados foram escolhidos como estados do handshake TCP. Apareceu ao
   testar a conversão no laboratório (mDNS para 224.0.0.251 em S0). Os eventos UDP do
   `weird.log` e do Suricata continuam contando.
@@ -1105,8 +1108,8 @@ avaliações dos baselines (`baselines/` e `recorte_rajada/baselines/`) foram re
 mesmos comandos, e o `experimento.json` registra a retomada. Os demais experimentos rodaram
 do início.
 
-### D79 — Baselines nos três experimentos: resultados e observações
-2026-11-28 · fase 10 · aberta · nada foi ajustado; três perguntas para a equipe
+### D79 — Baselines nos três experimentos: resultados e observações **[equipe]**
+2026-11-28 · fase 10 · decidida · nada foi ajustado; as três perguntas respondidas abaixo
 
 Execuções: `experiments/run.py` com a conversão da D77 e a avaliação da D78 (commit 0ffb4ec;
 no CIC-DDoS2019, calibração, C1–C3 e baselines do commit 23593ac, retomada descrita na D78). A
@@ -1145,7 +1148,8 @@ P_FA por janela benigna:
   Suricata mais frequentes: 2221036 (HTTP), 2200121 (Ethertype desconhecido), 2210045/2210046
   (stream).
 - **CIC-DDoS2019:** no episódio inteiro de SYN Flood, P_D de 0,068 (C3), 0,080 (Zeek) e 0,007
-  (Suricata). No recorte da rajada (D76): 0,967 (C3), 0,896 (Zeek), 0,275 (Suricata). Na tabela
+  (Suricata). No recorte da rajada (D76): 0,967 (C3), 0,896 (Zeek), 0,275 (Suricata; 0,283 a 0,336 entre as cinco
+  repetições da D80). Na tabela
   C3 × Zeek, há 485 janelas detectadas pelos dois, 38 só pela C3 e nenhuma só pelo Zeek. Nas
   reflexões UDP os baselines detectam mais (LDAP: Suricata 0,89, Zeek 0,38; MSSQL: 0,80 e 0,79),
   e o tcpmon só olha TCP. Alertas do Suricata: 2200038 ("UDP packet too small", 910 mil) e
@@ -1167,3 +1171,58 @@ P_FA por janela benigna:
    Manter como alerta (D77: tudo o que não é checksum nem truncamento conta) ou tratá-lo como
    artefato da captura?
 
+**Decisão da equipe (2026-11-28):**
+1. Os sete estados da D77 ficam. O artigo reporta que, assim convertido, o Zeek não vê o SYN
+   Flood com SYN-ACK respondido (S1), a varredura (RSTO) nem o Xmas (RSTR).
+2. A latência fica como o guia define (t_alerta − t_inicio), sem corte; o artigo explica os
+   valores negativos com W = 5 s e 10 s.
+3. O SID 2210044 continua contando como alerta (a lista de artefatos da D77 não muda).
+
+### D80 — Reprodutibilidade dos baselines **[equipe]**
+2026-11-28 · fase 10 · decidida · regra 6
+
+**Contexto:** ao refazer o CIC-IDS2017 (D68), as execuções do Zeek e do Suricata sobre os mesmos
+quadros não repetiram a saída. No Zeek, 8 alertas `bad_HTTP_request` caíram em outras conexões.
+No Suricata, cerca de 230 de 22 mil alertas mudaram de pacote ou de fluxo.
+
+**Causas e correções** (bloco `baselines` de `configs/default.yaml`, gravadas em `run.json`):
+- Zeek: cada processo sorteia suas sementes. `deterministico: true` roda `zeek -D` (sementes
+  zeradas). Duas execuções no CIC-IDS2017 saem byte a byte iguais.
+- Suricata, várias threads de processamento: `runmode: single`.
+- Suricata, `stream.reassembly.randomize-chunk-size` (padrão `yes`, defesa contra evasão): o
+  tamanho dos blocos de remontagem TCP é sorteado, e o mesmo alerta HTTP dispara em pacotes
+  diferentes. `remontagem_aleatoria: false` desliga o sorteio. É a única mudança no
+  comportamento de detecção em relação à configuração padrão da imagem (a D77 só mudava a
+  saída); confirmada pela equipe.
+
+**Variação que sobra no Suricata:** mesmo assim, cerca de 1% dos alertas (224 de 22 mil no
+CIC-IDS2017, sobretudo o SID 2221010) mudam entre execuções. A thread que encerra fluxos por
+tempo esgotado acorda pelo relógio da máquina (513 245 contra 513 179 fluxos encerrados por ela),
+e o Suricata não tem opção para rodar um pcap de forma determinística. Efeito medido no
+CIC-IDS2017 entre duas execuções: P_FA 0,32043 contra 0,32038 (uma janela em 19 mil) e Botnet
+Ares com 876 contra 881 janelas detectadas; as demais classes iguais.
+
+**Decisão da equipe:** cada experimento roda o Suricata `repeticoes: 5` vezes (o Zeek, 1). A
+tabela principal (`eval-*/baselines/`) usa a primeira execução; cada repetição é avaliada com a
+C3 em `baselines/repeticoes/` e `faixa_repeticoes_suricata.csv` dá o mínimo e o máximo de TP,
+FN, FP, TN, P_D e P_FA por classe. O artigo reporta a faixa.
+
+**Resultados com a D80** (`experiments/run.py --todos`, 2026-11-28): a C1–C3 sai byte a byte
+igual à da v0.7.0 nos cinco experimentos, e o Zeek com `-D` dá as mesmas contagens de antes em
+todas as classes. Faixa do Suricata entre as cinco repetições:
+- laboratório (W = 1, 5 e 10 s): as cinco execuções iguais em todas as classes;
+- CIC-IDS2017: P_FA de 0,3198 a 0,3204 (FP de 6 210 a 6 222); Botnet Ares com P_D de 0,243 a
+  0,246; as demais classes iguais;
+- CIC-DDoS2019: SYN Flood com TP de 157 a 186 janelas (P_D de 0,007 a 0,008 no episódio
+  inteiro; de 0,283 a 0,336 no recorte da rajada); P_FA e as reflexões UDP iguais.
+
+Na tabela principal (primeira execução), em relação à v0.7.0, só o Suricata mudou: no
+CIC-DDoS2019, SYN Flood com 157 janelas detectadas em vez de 153 (recorte: 0,283 em vez de
+0,275); no CIC-IDS2017, P_FA de 0,3195 para 0,3204 e Botnet Ares de 870 para 881 janelas.
+
+**Custo:** o pico de memória anônima do container varia muito entre repetições iguais (Suricata
+no CIC-IDS2017: de 1,8 a 5,1 GB; no CIC-DDoS2019: de 3,7 a 6,9 GB), e o do Zeek também saiu
+diferente do da v0.7.0 (CIC-IDS2017: 3,1 GB contra 168 MB). Os números de memória da D79 não
+são comparáveis entre execuções e devem ser lidos com cuidado; o tempo é estável (Suricata com
+uma thread: 186–201 s no CIC-DDoS2019, 65–71 s no CIC-IDS2017, 18–19 s no laboratório). Fica
+registrado para a equipe; nada foi mudado na medição.

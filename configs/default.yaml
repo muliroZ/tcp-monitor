@@ -38,6 +38,8 @@ baselines:                   # D41/D77: Zeek e Suricata sobre os mesmos quadros 
     imagem: zeek/zeek:8.0.11@sha256:3882d4b46fa82993ecb50b8881389fe4e40e8e2ba77547402f72b65a5a89591b
     estados_conn: [S0, REJ, RSTOS0, RSTRH, SH, SHR, OTH]
     protocolos_conn: [tcp]   # os estados acima descrevem o handshake TCP (D77)
+    deterministico: true     # D80: zeek -D (sementes zeradas), para a saída se repetir
+    repeticoes: 1            # D80: com -D a saída se repete
     weird_artefatos: [bad_IP_checksum, bad_TCP_checksum, bad_UDP_checksum, bad_ICMP_checksum,
                       bad_MH_checksum, truncated_IP, truncated_IP_len, internally_truncated_header,
                       truncated_tcp_payload, truncated_ethernet_frame, truncated_link_header,
@@ -48,5 +50,8 @@ baselines:                   # D41/D77: Zeek e Suricata sobre os mesmos quadros 
     regras: data/regras/emerging.rules-suricata-8.0.8-20261127.tar.gz
     regras_data: "2026-11-27T21:25:47Z"  # Last-Modified do snapshot do ET Open (não se baixa por data)
     regras_sha256: 20881294c5b80f7fc8b9378d6075b66d6980cb869fe75b65e1d43279aab08ca1
+    runmode: single          # D80: uma thread de processamento, para a saída se repetir
+    remontagem_aleatoria: false  # D80: stream.reassembly.randomize-chunk-size (padrão da imagem: yes)
+    repeticoes: 5            # D80: a saída varia (fim de fluxo pelo relógio); faixa entre repetições
     sids_artefatos: [2200003, 2200013, 2200014, 2200026, 2200031, 2200122,
                      2200073, 2200074, 2200075, 2200076, 2200077, 2200078, 2200079]

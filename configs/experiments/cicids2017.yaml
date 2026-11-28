@@ -18,6 +18,12 @@ avaliacao:
     - portscan_sN
     - portscan_sA
     - portscan_sW
+    - portscan_sP
+    - portscan_sU
+    - portscan_sO
+    - portscan_sL
+    - portscan_sI
+    - portscan_b
 saida: results/cicids2017/
 experimento:
   calibracao_pcap: data/pcaps/Monday-WorkingHours.pcap
